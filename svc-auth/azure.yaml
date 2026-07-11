@@ -1,0 +1,6 @@
+name: svc-auth
+services:
+  api:
+    project: .
+    host: containerapp
+    language: python

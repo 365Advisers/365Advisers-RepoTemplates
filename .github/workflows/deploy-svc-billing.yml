@@ -1,0 +1,93 @@
+name: Deploy svc-billing
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "svc-billing/**"
+      - ".github/workflows/deploy-svc-billing.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "svc-billing/**"
+      - ".github/workflows/deploy-svc-billing.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: svc-billing
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Run unit and API tests
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      ACR_NAME: cr365advdevlwfqac2lroocs
+      ACR_LOGIN_SERVER: cr365advdevlwfqac2lroocs.azurecr.io
+      APP_NAME: svc-billing
+      APP_RG: rg-365advdev-platform
+      IMAGE_TAG: ${{ github.sha }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Azure login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Azure Container Registry login
+        run: az acr login --name "$ACR_NAME"
+
+      - name: Build and push image
+        run: |
+          docker build ./svc-billing -t "$ACR_LOGIN_SERVER/$APP_NAME:$IMAGE_TAG"
+          docker push "$ACR_LOGIN_SERVER/$APP_NAME:$IMAGE_TAG"
+
+      - name: Resolve immutable image digest
+        id: digest
+        run: |
+          DIGEST=$(az acr repository show --name "$ACR_NAME" --image "$APP_NAME:$IMAGE_TAG" --query digest -o tsv)
+          if [ -z "$DIGEST" ]; then
+            echo "Failed to resolve image digest from ACR" >&2
+            exit 1
+          fi
+          echo "image=$ACR_LOGIN_SERVER/$APP_NAME@$DIGEST" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy to Azure Container Apps
+        run: |
+          az containerapp update \
+            --name "$APP_NAME" \
+            --resource-group "$APP_RG" \
+            --image "${{ steps.digest.outputs.image }}"
+
+      - name: Smoke test deployed health endpoint
+        run: |
+          FQDN=$(az containerapp show --name "$APP_NAME" --resource-group "$APP_RG" --query properties.configuration.ingress.fqdn -o tsv)
+          curl -fsS "https://$FQDN/health"
