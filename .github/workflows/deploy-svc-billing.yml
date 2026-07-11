@@ -6,7 +6,9 @@ on:
     branches:
       - main
     paths:
-      - "svc-billing/**"
+      - "svc-billing/src/**"
+      - "svc-billing/Dockerfile"
+      - "svc-billing/requirements.txt"
       - ".github/workflows/deploy-svc-billing.yml"
   pull_request:
     branches:
