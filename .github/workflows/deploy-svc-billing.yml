@@ -9,7 +9,6 @@ on:
       - "svc-billing/src/**"
       - "svc-billing/Dockerfile"
       - "svc-billing/requirements.txt"
-      - ".github/workflows/deploy-svc-billing.yml"
   pull_request:
     branches:
       - main
@@ -44,7 +43,7 @@ jobs:
         run: python -m unittest discover -s tests -p "test_*.py" -v
 
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_TENANT_ID != '' && secrets.AZURE_SUBSCRIPTION_ID != ''
     needs: test
     runs-on: ubuntu-latest
     permissions:
