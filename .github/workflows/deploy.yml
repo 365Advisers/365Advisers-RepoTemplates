@@ -2,12 +2,6 @@ name: Deploy
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - 'platform-infra/**'
-      - '.github/workflows/deploy.yml'
 
 jobs:
   deploy:
